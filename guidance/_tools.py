@@ -2,8 +2,9 @@ import builtins
 import inspect
 import textwrap
 import traceback
+import types
 from types import TracebackType
-from typing import TYPE_CHECKING, Annotated, Any, Callable, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Callable, Literal, get_type_hints
 
 from pydantic import BaseModel, ConfigDict, Field, create_model, field_serializer
 
@@ -26,6 +27,28 @@ class CustomTool(BaseModel):
     format: CustomFormat
 
 
+def _parameter_type_hints(callable: Callable, signature: inspect.Signature) -> dict[str, Any]:
+    """Resolve only parameter annotations in the callable's own namespace.
+
+    A tool's return type is never part of the schema, and it may legitimately be
+    imported under TYPE_CHECKING only. Resolving the whole callable with
+    get_type_hints() would fail on such a return type and discard the resolved
+    parameters too, so resolve a parameter-only annotation namespace instead.
+    """
+    annotations = {
+        name: param.annotation
+        for name, param in signature.parameters.items()
+        if param.annotation is not inspect.Parameter.empty
+    }
+    if not annotations:
+        return {}
+    return get_type_hints(
+        types.SimpleNamespace(__annotations__=annotations),
+        globalns=getattr(inspect.unwrap(callable), "__globals__", {}),
+        include_extras=True,
+    )
+
+
 class FunctionTool(BaseModel):
     type: Literal["function"] = "function"
     parameters: builtins.type[BaseModel] | dict[str, Any]
@@ -40,6 +63,14 @@ class FunctionTool(BaseModel):
             )
 
         signature = inspect.signature(callable)
+        try:
+            # Resolve parameter annotations in the callable's own namespace, so that
+            # string annotations (e.g. from `from __future__ import annotations`) are
+            # not resolved against guidance's namespace when the model is built
+            type_hints = _parameter_type_hints(callable, signature)
+        except Exception:  # noqa: BLE001
+            # Keep the raw annotations if they cannot be resolved
+            type_hints = {}
         parameters = {}
         for name, param in signature.parameters.items():
             if param.kind not in {
@@ -47,7 +78,8 @@ class FunctionTool(BaseModel):
                 inspect.Parameter.KEYWORD_ONLY,
             }:
                 raise ValueError(f"Unsupported parameter kind: {param.kind.description}")
-            parameters[name] = param.annotation if param.annotation is not inspect.Parameter.empty else Any
+            annotation = param.annotation if param.annotation is not inspect.Parameter.empty else Any
+            parameters[name] = type_hints.get(name, annotation)
 
         return FunctionTool(
             parameters=create_model(callable.__name__, __config__=ConfigDict(extra="forbid"), **parameters),
