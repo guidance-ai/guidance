@@ -44,7 +44,7 @@ def _parameter_type_hints(callable: Callable, signature: inspect.Signature) -> d
         return {}
     return get_type_hints(
         types.SimpleNamespace(__annotations__=annotations),
-        globalns=getattr(callable, "__globals__", {}),
+        globalns=getattr(inspect.unwrap(callable), "__globals__", {}),
         include_extras=True,
     )
 
