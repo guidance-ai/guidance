@@ -49,3 +49,37 @@ def test_from_callable_postponed_annotations():
     schema = tool.to_openai_style()["function"]["parameters"]
     assert schema["properties"]["point"] == {"$ref": "#/$defs/Point"}
     assert "Point" in schema["$defs"]
+
+
+# A return type may be imported under TYPE_CHECKING only, because it never
+# reaches the model-facing schema. Resolving the callable's return annotation
+# would fail on it and must not discard the resolved parameter types.
+_POSTPONED_TYPE_CHECKING_RETURN_SRC = """\
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Annotated
+
+from pydantic import BaseModel, Field
+
+if TYPE_CHECKING:
+    from my_app.results import Result
+
+
+class City(BaseModel):
+    name: str
+
+
+def weather(city: City, days: Annotated[int, Field(ge=1)]) -> Result:
+    \"\"\"Look up the weather.\"\"\"
+    return "ok"
+"""
+
+
+def test_from_callable_postponed_annotations_ignores_unresolvable_return_type():
+    module = types.ModuleType("postponed_tools_with_type_checking_return")
+    exec(_POSTPONED_TYPE_CHECKING_RETURN_SRC, module.__dict__)
+    tool = Tool.from_callable(module.weather)
+    schema = tool.to_openai_style()["function"]["parameters"]
+    assert schema["properties"]["city"] == {"$ref": "#/$defs/City"}
+    assert schema["properties"]["days"]["minimum"] == 1
+    assert "Result" not in str(schema)
