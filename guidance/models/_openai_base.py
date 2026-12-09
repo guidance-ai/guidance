@@ -364,11 +364,8 @@ class BaseOpenAIInterpreter(Interpreter[OpenAIState]):
                 continue
             choice = chunk.choices[0]
             delta = choice.delta
-            if delta.content is not None:
+            if content := delta.content:
                 assert audio is None
-                content = delta.content
-                if len(content) == 0:
-                    continue
                 self.state.apply_text(content)
                 # Rather paranoid check, as we have a few slightly different
                 # apis which are "almost" openai compatible...
@@ -430,7 +427,7 @@ class BaseOpenAIInterpreter(Interpreter[OpenAIState]):
                         is_generated=True,
                         latency_ms=latency_ms,
                     )
-            elif (tool_calls := delta.tool_calls) is not None:
+            elif (tool_calls := getattr(delta, "tool_calls", None)) is not None:
                 for tool_call_delta in tool_calls:
                     index = tool_call_delta.index
                     if index not in final_tool_calls:
@@ -463,13 +460,16 @@ class BaseOpenAIInterpreter(Interpreter[OpenAIState]):
                             final_tool_calls[index].custom.input += tool_call_delta.custom["input"]
                         else:
                             raise ValueError(f"Unknown tool call type: {type(tool_call)}")
-            elif delta.function_call is not None:
+            elif getattr(delta, "function_call", None) is not None:
                 # Deprecated?
                 raise NotImplementedError("Function calling not yet supported for OpenAI")
 
             # there are cases where vllm does not return refusal field in delta, using None as default value here
             elif getattr(delta, "refusal", None) is not None:
                 raise ValueError(f"OpenAI refused the request: {delta.refusal}")
+            elif delta.content == "":
+                # An empty text-only delta is not the first generated token.
+                continue
 
             if choice.finish_reason is not None and choice.finish_reason != "stop":
                 # TODO: handle "bad" finish reasons
