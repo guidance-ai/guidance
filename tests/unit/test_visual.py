@@ -5,7 +5,7 @@ from base64 import b64encode
 import pytest
 
 from guidance.registry import get_bg_async
-from guidance.trace import Backtrack, LiteralInput, TextOutput, Token, TokenOutput, TraceHandler
+from guidance.trace import Backtrack, LiteralInput, RoleOpenerInput, TextOutput, Token, TokenOutput, TraceHandler
 from guidance.visual import (
     ClientReadyAckMessage,
     ClientReadyMessage,
@@ -123,3 +123,19 @@ def test_exchange():
     exchange.unsubscribe(inc, topic_pat)
     assert count == 2
     assert len(exchange._observers) == 0
+
+
+def test_trace_node_to_html_prettify_roles():
+    th = TraceHandler()
+    node = th.update_node(1, None, RoleOpenerInput(name="user", text="@", closer_text="<end>"))
+    th.update_node(1, None, TextOutput(value="Hello world", is_generated=True))
+    out = trace_node_to_html(node, prettify_roles=True)
+    assert "Hello world" in out
+
+    th2 = TraceHandler()
+    th2.update_node(1, None, TextOutput(value="PREFIX "))
+    role_node = th2.update_node(2, 1, RoleOpenerInput(name="user", text="@", closer_text="<end>"))
+    th2.update_node(2, 1, TextOutput(value="ROLE TEXT", is_generated=True))
+    out2 = trace_node_to_html(role_node, prettify_roles=True)
+    assert "ROLE TEXT" in out2
+    assert out2.count("PREFIX ") == 1
