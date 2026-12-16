@@ -31,7 +31,7 @@ class FunctionTool(BaseModel):
     parameters: builtins.type[BaseModel] | dict[str, Any]
 
     @classmethod
-    def from_callable(cls, callable: Callable) -> "FunctionTool":
+    def from_callable(cls, callable: Callable, *, fallback_name: str | None = None) -> "FunctionTool":
         from guidance._guidance import GuidanceFunction
 
         if isinstance(callable, GuidanceFunction):
@@ -49,8 +49,9 @@ class FunctionTool(BaseModel):
                 raise ValueError(f"Unsupported parameter kind: {param.kind.description}")
             parameters[name] = param.annotation if param.annotation is not inspect.Parameter.empty else Any
 
+        model_name = callable.__name__ if fallback_name is None else getattr(callable, "__name__", fallback_name)
         return FunctionTool(
-            parameters=create_model(callable.__name__, __config__=ConfigDict(extra="forbid"), **parameters),
+            parameters=create_model(model_name, __config__=ConfigDict(extra="forbid"), **parameters),
         )
 
     def get_schema(self) -> dict[str, Any]:
@@ -104,7 +105,7 @@ class Tool(BaseModel):
         if parameters is not None:
             tool = FunctionTool(parameters=parameters)
         else:
-            tool = FunctionTool.from_callable(callable)
+            tool = FunctionTool.from_callable(callable, fallback_name=name)
 
         return Tool(
             name=name or callable.__name__,
