@@ -102,6 +102,18 @@ class TestPrivateIPBlocking:
             with pytest.raises(URIValidationError, match="private/loopback/link-local/reserved"):
                 validate_uri(f"https://[{ip}]/resource")
 
+    @pytest.mark.parametrize(
+        "ip",
+        [
+            "100.64.0.1",  # shared address space, not private or reserved
+            "100.100.100.200",  # cloud metadata endpoint in that range
+            "100.127.255.255",
+        ],
+    )
+    def test_shared_address_space_blocked(self, ip):
+        with pytest.raises(URIValidationError, match="private/loopback/link-local/reserved"):
+            validate_uri(f"https://{ip}/resource")
+
     def test_ip_literal_in_url_blocked(self):
         with pytest.raises(URIValidationError, match="private/loopback/link-local/reserved"):
             validate_uri("https://127.0.0.1/resource")
