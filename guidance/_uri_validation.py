@@ -90,8 +90,20 @@ def _validate_hostname_not_private(hostname: str, original_url: str) -> None:
 
 
 def _check_ip_address(addr: ipaddress.IPv4Address | ipaddress.IPv6Address, original_url: str) -> None:
-    """Raise if the IP address is private, loopback, or link-local."""
-    if addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_reserved:
+    """Raise if the IP address is not a globally routable public address.
+
+    Checking is_global in addition to the specific ranges matters for the
+    shared address space 100.64.0.0/10: those addresses are neither private
+    nor reserved according to ipaddress, yet they are not public either, and
+    cloud metadata services live there (for example 100.100.100.200).
+    """
+    if (
+        not addr.is_global
+        or addr.is_private
+        or addr.is_loopback
+        or addr.is_link_local
+        or addr.is_reserved
+    ):
         raise URIValidationError(
             f"URI resolves to a private/loopback/link-local/reserved address ({addr}): {original_url}"
         )
