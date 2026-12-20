@@ -373,7 +373,7 @@ def apply_repetition_penalty(input_ids: list[int], logits: np.ndarray, sampling_
         return logits
 
     penalty = sampling_params.get("repetition_penalty", None)
-    if penalty is None or penalty <= 0:
+    if penalty is None or penalty <= 0 or len(input_ids) == 0:
         return logits
 
     # Gather the logits for the input_ids
@@ -395,16 +395,17 @@ def apply_repetition_penalty(input_ids: list[int], logits: np.ndarray, sampling_
 
 
 def apply_top_k_only(logits: np.ndarray, k: int) -> np.ndarray:
-    if k <= 0:
+    if k <= 0 or k >= logits.shape[-1]:
         return logits
 
+    logits = logits.copy()
     indices_to_remove = logits.argpartition(-k)[:-k]
     logits[indices_to_remove] = -float("inf")
     return logits
 
 
 def apply_min_p_filter(logits: np.ndarray, sampling_params: Optional["SamplingParams"]) -> np.ndarray:
-    if sampling_params is None:
+    if sampling_params is None or logits.size == 0:
         return logits
 
     min_p = sampling_params.get("min_p", None)
@@ -415,13 +416,14 @@ def apply_min_p_filter(logits: np.ndarray, sampling_params: Optional["SamplingPa
     top_probs = np.max(probs, axis=-1)
     scaled_min_p = min_p * top_probs
 
+    logits = logits.copy()
     indices_to_remove = probs < scaled_min_p
     logits[indices_to_remove] = -np.inf
     return logits
 
 
 def apply_top_k_and_top_p_filter(logits: np.ndarray, sampling_params: Optional["SamplingParams"]) -> np.ndarray:
-    if sampling_params is None:
+    if sampling_params is None or logits.size == 0:
         return logits
 
     top_p = sampling_params.get("top_p", None)
@@ -434,9 +436,10 @@ def apply_top_k_and_top_p_filter(logits: np.ndarray, sampling_params: Optional["
     if top_k is not None and top_p is None:
         return apply_top_k_only(logits, top_k)
 
+    logits = logits.copy()
     # try our best to sort logits one time only
     sorted_logits = logits.argsort()
-    if top_k is not None and top_k > 0:
+    if top_k is not None and 0 < top_k < logits.shape[-1]:
         indices_to_remove = sorted_logits[:-top_k]
         logits[indices_to_remove] = -float("inf")
 
