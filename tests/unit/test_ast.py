@@ -445,3 +445,42 @@ my_rule: %lark {
         grm = LLMatcher.grammar_from_lark(result)
         is_err, _ = LLMatcher.validate_grammar_with_warnings(grm)
         assert not is_err
+
+
+class TestJoinFlattening:
+    """`+` in a loop must not build a chain deep enough to overflow the stack.
+
+    Joining is associative, so the terms of a join are kept in one flat tuple;
+    the recursive traversals (``is_null``, ``is_allowed_in_lark_terminal``)
+    otherwise walk one frame per appended term and raise RecursionError at a
+    few hundred.
+    """
+
+    def test_long_chain_stays_flat(self):
+        node = LiteralNode("a")
+        for _ in range(2000):
+            node = node + LiteralNode("b")
+        assert isinstance(node, JoinNode)
+        assert len(node.nodes) == 2001
+        assert node.is_null is False
+        assert node.ll_grammar()
+
+    def test_reverse_chain_stays_flat(self):
+        node = LiteralNode("a")
+        for _ in range(2000):
+            node = LiteralNode("b") + node
+        assert isinstance(node, JoinNode)
+        assert len(node.nodes) == 2001
+        assert node.nodes[0] == LiteralNode("b")
+        assert node.nodes[-1] == LiteralNode("a")
+
+    def test_join_of_joins_keeps_order(self):
+        left = LiteralNode("a") + LiteralNode("b")
+        right = LiteralNode("c") + LiteralNode("d")
+        joined = left + right
+        assert joined.nodes == (
+            LiteralNode("a"),
+            LiteralNode("b"),
+            LiteralNode("c"),
+            LiteralNode("d"),
+        )

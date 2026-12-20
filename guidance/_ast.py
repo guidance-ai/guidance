@@ -252,7 +252,7 @@ class GrammarNode(Tagged, ASTNode):
         if other.is_null:
             return self
 
-        return JoinNode((self, other))
+        return JoinNode(_join_terms(self) + _join_terms(other))
 
     def __radd__(self, other) -> "GrammarNode":
         if not isinstance(other, (str, GrammarNode)):
@@ -270,7 +270,7 @@ class GrammarNode(Tagged, ASTNode):
         if other.is_null:
             return self
 
-        return JoinNode((other, self))
+        return JoinNode(_join_terms(other) + _join_terms(self))
 
     def __getitem__(self, key):
         raise StatefulException("GrammarNodes can't access state!")
@@ -311,6 +311,17 @@ class GrammarNode(Tagged, ASTNode):
     def ll_grammar(self, enforce_max_tokens: bool = True) -> str:
         lark_str = LarkSerializer(enforce_max_tokens=enforce_max_tokens).serialize(self.simplify())
         return lark_str
+
+
+def _join_terms(node: "GrammarNode") -> tuple["GrammarNode", ...]:
+    """The terms a join with this node contributes, flattened.
+
+    ``+`` builds one JoinNode per call, so a loop that appends n terms would
+    otherwise nest n deep and overflow the stack in the recursive traversals
+    (``is_null``, ``is_allowed_in_lark_terminal``) at a few hundred terms.
+    Joining is associative, so a flat tuple runs in the same order.
+    """
+    return node.nodes if isinstance(node, JoinNode) else (node,)
 
 
 @dataclass(frozen=True)
