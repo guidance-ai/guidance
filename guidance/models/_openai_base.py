@@ -443,15 +443,16 @@ class BaseOpenAIInterpreter(Interpreter[OpenAIState]):
                             tool_call_delta, from_attributes=True
                         )
                         if isinstance(tool_call, FunctionCall):
-                            yield TextOutput(
-                                value=f"<tool={tool_call.function.name}>",
-                            )
+                            name = tool_call.function.name
+                            first_input = tool_call.function.arguments
                         elif isinstance(tool_call, CustomCall):
-                            yield TextOutput(
-                                value=f"<tool={tool_call.custom.name}>",
-                            )
+                            name = tool_call.custom.name
+                            first_input = tool_call.custom.input
                         else:
                             raise TypeError(f"Unknown tool call type: {tool_call}")
+                        yield TextOutput(value=f"<tool={name}>")
+                        if first_input:
+                            yield TextOutput(value=first_input)
                         final_tool_calls[index] = tool_call
                     else:
                         tool_call = final_tool_calls[index]
