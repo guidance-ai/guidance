@@ -369,6 +369,10 @@ class RegexNode(GrammarNode):
 class SelectNode(GrammarNode):
     alternatives: tuple[GrammarNode, ...]
 
+    def __post_init__(self):
+        if not self.alternatives:
+            raise ValueError("SelectNode must have at least one alternative")
+
     @property
     def is_null(self) -> bool:
         return all(alt.is_null for alt in self.alternatives)
