@@ -47,6 +47,11 @@ def test_select_empty():
     assert lm["text"] == ""
 
 
+def test_select_no_options():
+    with pytest.raises(ValueError, match="at least one alternative"):
+        select(options=[])
+
+
 def test_grammar_plus_fstring():
     @guidance(stateless=True, dedent=False)
     def test(lm):
