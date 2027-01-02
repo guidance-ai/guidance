@@ -368,6 +368,13 @@ class BaseOpenAIInterpreter(Interpreter[OpenAIState]):
                 assert audio is None
                 content = delta.content
                 if len(content) == 0:
+                    # Don't skip the finish_reason check below: some providers
+                    # (e.g. DeepSeek) send the terminating chunk with empty content.
+                    if choice.finish_reason in ("length", "content_filter"):
+                        raise ValueError(
+                            f"OpenAI stream ended with finish_reason={choice.finish_reason!r}: "
+                            "the generated text is incomplete"
+                        )
                     continue
                 self.state.apply_text(content)
                 # Rather paranoid check, as we have a few slightly different
@@ -471,9 +478,13 @@ class BaseOpenAIInterpreter(Interpreter[OpenAIState]):
             elif getattr(delta, "refusal", None) is not None:
                 raise ValueError(f"OpenAI refused the request: {delta.refusal}")
 
-            if choice.finish_reason is not None and choice.finish_reason != "stop":
-                # TODO: handle "bad" finish reasons
-                pass
+            if choice.finish_reason in ("length", "content_filter"):
+                # Truncated or filtered output must not look like a normal
+                # completion. "stop" and "tool_calls" are normal terminations.
+                raise ValueError(
+                    f"OpenAI stream ended with finish_reason={choice.finish_reason!r}: "
+                    "the generated text is incomplete"
+                )
 
             if usage.ttft_ms == 0:
                 usage.ttft_ms = (time.time() - _t0) * 1000
